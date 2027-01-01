@@ -97,3 +97,26 @@ func TestManagedProvisionedAlias(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestRejectForeignDatabaseAtSameVersion(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	db, _, err := store.Open(ctx, dir, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = db.Exec("insert into users(id,email,password_hash) values('u','local@example.org','fixture')"); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, store.Filename)
+	if err = validate(ctx, path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec("pragma application_id=12345"); err != nil {
+		t.Fatal(err)
+	}
+	if validate(ctx, path) == nil {
+		t.Fatal("accepted unrelated database with matching version")
+	}
+}

@@ -83,7 +83,7 @@ diff -u official_golden.json "$scratch/golden.json"
 - internal/feed 管理增量分页、游标和共享余额脱敏。internal/transaction 处理交易补丁与字段校验。数据库查询、快照扫描和游标写入位于 internal/store。
 - internal/ledger 定义成员与所有权规则。internal/schedule 计算周期日期。internal/store 管理 SQLite、事务与成员查询。
 - internal/ops 处理备份、校验和恢复。deploy 内嵌 systemd 模板。配置、密钥、用户数据均应放在仓库之外。
-- 数据库按 [业务模块](internal/store/schema) 建表。新库使用 SQLite user_version=2，打开 BCGO 格式 1 时在事务内升级，使用独立的 BCGO 应用标识和 beecount.sqlite 文件。新部署使用空目录。原型库请保留原件并使用单独目录。
+- 数据库按 [业务模块](internal/store/schema) 建表。SQLite 文件为 beecount.sqlite，应用标识为 BCCG（0x42434347），user_version 为 1。启动和备份恢复均拒绝不匹配的标识或版本。
 
 ## 移动端功能
 

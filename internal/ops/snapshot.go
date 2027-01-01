@@ -47,7 +47,7 @@ func validate(ctx context.Context, path string) error {
 	if e = tx.QueryRowContext(ctx, "SELECT application_id,user_version FROM pragma_application_id,pragma_user_version").Scan(&app, &v); e != nil {
 		return e
 	}
-	if app != store.ApplicationID || !store.SupportedFormat(v) {
+	if !store.SupportedFormat(app, v) {
 		return errors.New("unsupported Go database")
 	}
 	var result string

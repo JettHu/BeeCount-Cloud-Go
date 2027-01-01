@@ -14,7 +14,7 @@
 
 [上游结构审计](https://github.com/free-zuike/beecount-cloud-workers/blob/b2d0223e6a301ecb1a12ebf9c0eb9f94d49892ae/docs/schema-parity-audit.md) 对照官方 1.9.0。该版本附带[旧许可](https://github.com/TNT-Likely/BeeCount-Cloud/blob/4787fae/LICENSE)。官方[许可变更说明](https://github.com/TNT-Likely/BeeCount-Cloud/blob/390e2b91786e14d6624f938cce2bb98b41bbcab7/README.md) 保留 1.12.0 及更早发布版本的许可边界。不能把后来的 AGPL 声明直接套用到早期版本。
 
-当前 [SQLite 定义](internal/store/schema) 按业务模块编写。与初始空库相比，同名表没有忽略空白与大小写后完全相同的建表语句。格式 2 按收件人确认、操作重放和旧交易防重建三种需求设计复合主键表。快照索引增加稳定排序键。同名表中已无列名和顺序均一致的表，也没有同名显式索引。升级程序按格式 1 的名称读取旧数据。结构相似和文本扫描结果均不足以判断权利归属。
+当前 [SQLite 定义](internal/store/schema) 按业务模块编写。通知已读、操作重放和防止旧交易复活分别使用复合主键表。快照索引包含稳定排序键。与早期空库相比，没有列名及顺序均相同的同名表，也没有同名显式索引。结构差异本身不足以判断权利归属。
 
 ## 分发前检查
 

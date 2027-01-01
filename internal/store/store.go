@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	_ "github.com/mattn/go-sqlite3"
@@ -17,8 +18,8 @@ import (
 
 const (
 	Filename      = "beecount.sqlite"
-	ApplicationID = 0x4243474f // BCGO, distinct from unpublished prototypes
-	Version       = 2
+	ApplicationID = 0x42434347 // BCCG, paired with user_version in databases and backups
+	Version       = 1
 )
 
 //go:embed schema/*.sql
@@ -32,8 +33,9 @@ func URI(path string) string {
 	return (&url.URL{Scheme: "file", Path: abs}).String()
 }
 
-// SupportedFormat permits read-only verification of backups before upgrading.
-func SupportedFormat(v int) bool { return v == 1 || v == Version }
+func SupportedFormat(app, version int) bool {
+	return app == ApplicationID && version == Version
+}
 
 func Migrate(ctx context.Context, db *sql.DB, fresh bool) error {
 	tx, err := db.BeginTx(ctx, nil)
@@ -62,24 +64,8 @@ func Migrate(ctx context.Context, db *sql.DB, fresh bool) error {
 		if err = bootstrap(ctx, tx); err != nil {
 			return err
 		}
-	} else if tag != ApplicationID || !SupportedFormat(version) {
+	} else if !SupportedFormat(tag, version) {
 		return fmt.Errorf("unsupported SQLite application or schema (%d/%d)", tag, version)
-	}
-	if !fresh {
-		if version == 1 {
-			if err = upgradeJournal(ctx, tx); err != nil {
-				return err
-			}
-		}
-		if err = consolidateWorkflows(ctx, tx); err != nil {
-			return err
-		}
-		if err = applySchema(ctx, tx, "workflows.sql"); err != nil {
-			return err
-		}
-		if err = applySchema(ctx, tx, "backup.sql"); err != nil {
-			return err
-		}
 	}
 	if _, err = tx.ExecContext(ctx, "SELECT u.id,c.change_id FROM users u,sync_changes c LIMIT 0"); err != nil {
 		return err
@@ -96,8 +82,16 @@ func Open(ctx context.Context, dir string, split bool) (*sql.DB, *sql.DB, error)
 	}
 	path := filepath.Join(dir, Filename)
 	if _, err := os.Stat(path); os.IsNotExist(err) {
-		if _, legacy := os.Lstat(filepath.Join(dir, "go-prototype.sqlite")); !os.IsNotExist(legacy) {
-			return nil, nil, errors.New("prototype database present: use a separate empty DATA_DIR for the first release")
+		// Do not silently start an empty ledger beside a misplaced database.
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, e := range entries {
+			switch strings.ToLower(filepath.Ext(e.Name())) {
+			case ".sqlite", ".sqlite3", ".db", ".sqlite-wal", ".sqlite-shm", ".sqlite-journal":
+				return nil, nil, errors.New("unexpected database files: initialize in an empty data directory")
+			}
 		}
 	}
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
@@ -188,26 +182,6 @@ func Within(ctx context.Context, db *sql.DB, fn func(*Tx) error) error {
 	return err
 }
 
-// All changes share the opening transaction. Older rows never recorded
-// event times or delete cursors. NULL means unknown, not "migrated today".
-func upgradeJournal(ctx context.Context, tx *sql.Tx) error {
-	if err := applySchema(ctx, tx, "journal.sql"); err != nil {
-		return err
-	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO notice_acks(recipient,receipt_key)
- SELECT user_id,notification_id FROM user_notification_reads;
- INSERT INTO move_replays(actor,request_id,fingerprint,response)
- SELECT user_id,operation_id,request_hash,result_json FROM transaction_move_receipts;
- INSERT INTO moved_entries(book,prior_id)
- SELECT ledger_id,sync_id FROM transaction_move_retirements;
- DROP TABLE user_notification_reads;
- DROP TABLE transaction_move_receipts;
- DROP TABLE transaction_move_retirements;
- DROP INDEX IF EXISTS ix_read_tx_ledger_time;
- PRAGMA user_version=2;`)
-	return err
-}
-
 func bootstrap(ctx context.Context, tx *sql.Tx) error {
 	files, e := schema.ReadDir("schema")
 	if e != nil {
@@ -239,28 +213,4 @@ func applySchema(ctx context.Context, tx *sql.Tx, name string) error {
 		return fmt.Errorf("bootstrap %s: %w", name, e)
 	}
 	return nil
-}
-
-// Pre-release v1 temporarily split MCP records from scheduled rules.
-// Errors including duplicate IDs abort the outer transaction. Never replace
-// a rule or silently discard a record on upgrade.
-func consolidateWorkflows(ctx context.Context, tx *sql.Tx) error {
-	var present bool
-	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='mcp_records')").Scan(&present); err != nil {
-		return err
-	}
-	if present {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO rule_state(id,ledger_id,user_id,kind,revision,status,data_json,created_at,updated_at)
- SELECT id,ledger_id,user_id,kind,revision,status,data,created_at,updated_at FROM mcp_records;
- DROP TABLE mcp_records;`); err != nil {
-			return err
-		}
-	}
-	_, err := tx.ExecContext(ctx, `DROP INDEX IF EXISTS idx_mcp_state_user;
-DROP INDEX IF EXISTS idx_mcp_state_ledger;
-DROP INDEX IF EXISTS idx_mcp_state_kind;
-DROP INDEX IF EXISTS idx_mcp_state_status;
-DROP INDEX IF EXISTS idx_mcp_state_due;
-`)
-	return err
 }
