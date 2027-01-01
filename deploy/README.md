@@ -4,6 +4,15 @@
 
 ## 安装
 
+已按[下载指南](../RELEASE.md)校验并解压的用户，进入解压目录执行以下命令，将版本号替换为实际标签。完成后直接进入下方的管理员配置步骤。
+
+```sh
+sudo ./beecount-go install v0.1.0
+sudo systemd-analyze verify beecount-go.service beecount-go-backup.service beecount-go-backup.timer
+```
+
+### 可选的源码安装
+
 使用与目标主机架构和 libc 兼容的构建环境。需要 Go 1.27.5 或相容工具链和 C 编译器。二进制已内嵌三个单元文件及默认配置。
 
 ```sh
@@ -67,7 +76,7 @@ systemctl list-timers beecount-go-backup.timer
 升级前验证备份、磁盘、数据库向后兼容性，并避开备份窗口。每次升级使用新的版本标识。用新版本二进制执行 upgrade，安装的是该文件自身。
 
 ```sh
-sudo ./trial upgrade v2
+sudo ./trial upgrade v2  # 预编译包使用 ./beecount-go 和新版本标签
 sudo systemctl status beecount-go.service
 sudo /opt/beecount-go/current/beecount-go rollback
 ```

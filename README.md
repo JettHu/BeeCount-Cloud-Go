@@ -18,6 +18,10 @@ BeeCount-Cloud-Go 是一个兼容蜜蜂记账客户端的非官方服务端，�
 
 与[官方 Python 服务](https://github.com/TNT-Likely/BeeCount-Cloud/tree/390e2b91786e14d6624f938cce2bb98b41bbcab7)的固定版本对照，147 项 HTTP 操作均有双端成功样本，70 项观察到相同的非 401 客户端错误状态。状态码匹配不能保证字段、权限和全部异常一致。具体差异见[移动端报告](IOS.md)、[AI](AI_PARITY.md)和 [MCP](MCP_REVIEW.md)。
 
+## 直接下载
+
+从 [最新版本](https://github.com/JettHu/BeeCount-Cloud-Go/releases/latest) 下载 Linux 或 macOS 的 amd64、arm64 压缩包及 `SHA256SUMS`。按[下载与校验指南](RELEASE.md)解压后即可运行，无需安装 Go。正式部署请阅读 [Linux 安装说明](deploy/README.md)。
+
 ## 在本机试运行
 
 在 Linux 或 macOS 上准备 Go 1.27.5、C 编译器和 OpenSSL。用 Bash 在源码根目录执行以下命令。它会创建独立的临时目录，关闭公开注册和外部汇率请求。保留终端打印的目录路径，里面有本次试用的数据和密钥。

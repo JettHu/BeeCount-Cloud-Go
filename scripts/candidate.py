@@ -1,8 +1,9 @@
-"""Build and smoke-test a native, private candidate from a clean checkout."""
+"""Build and smoke-test a native release archive from a clean checkout."""
 
 import hashlib
 import os
 from pathlib import Path
+import re
 import subprocess
 import tarfile
 import tempfile
@@ -45,7 +46,19 @@ def main():
         raise RuntimeError("Use a clean checkout")
     rev = run("git", "rev-parse", "HEAD")
     system, arch = run("go", "env", "GOOS", "GOARCH").splitlines()
-    name = f"beecount-go-{rev[:12]}-{system}-{arch}"
+    tag = os.environ.get("BC_RELEASE", "")
+    if tag and not re.fullmatch(r"v[0-9]+[.][0-9]+[.][0-9]+", tag):
+        raise ValueError("expected vMAJOR.MINOR.PATCH")
+    platform = f"{system}-{arch}"
+    if os.environ.get("BC_PLATFORM", platform) != platform:
+        raise RuntimeError(f"unexpected toolchain target {platform}")
+    name = f"beecount-go-{tag or rev[:12]}-{platform}"
+    static = os.environ.get("BC_STATIC_LINUX") == "1"
+    flags = []
+    if static:
+        if system != "linux":
+            raise RuntimeError("static builds require Linux and musl-gcc")
+        flags = ["-tags=netgo,osusergo", "-ldflags=-linkmode external -extldflags -static"]
     out = root / "dist"
     out.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
@@ -59,10 +72,17 @@ def main():
             "-mod=readonly",
             "-buildvcs=true",
             "-trimpath",
+            *flags,
             "-o",
             binary,
             ".",
         )
+        if static:
+            if "INTERP" in run("readelf", "-l", binary) or "(NEEDED)" in run("readelf", "-d", binary):
+                raise RuntimeError("unexpected Linux dynamic dependency")
+            (stage / "MUSL-COPYRIGHT.txt").write_bytes(
+                Path("/usr/share/doc/musl/copyright").read_bytes()
+            )
         version = run(binary, "version")
         if rev not in version.splitlines():
             raise RuntimeError("missing source revision")
@@ -73,6 +93,12 @@ def main():
             "README.md",
             "README.en.md",
             "REFERENCE.md",
+            "COVERAGE.md",
+            "IOS.md",
+            "AI_PARITY.md",
+            "MCP_REVIEW.md",
+            "MCP_TOOLS.md",
+            "BENCHMARK.md",
             "CONTRIBUTING.md",
             "SECURITY.md",
             "BACKUP.md",

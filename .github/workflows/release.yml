@@ -1,0 +1,79 @@
+name: Release binaries
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, platform: linux-amd64}
+          - {runner: ubuntu-24.04-arm, platform: linux-arm64}
+          - {runner: macos-15, platform: darwin-arm64}
+          - {runner: macos-15-intel, platform: darwin-amd64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Install static C toolchain
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y musl-tools
+          echo 'CC=musl-gcc' >> "$GITHUB_ENV"
+          echo 'BC_STATIC_LINUX=1' >> "$GITHUB_ENV"
+      - name: Build, unpack and exercise the archived executable
+        env:
+          BC_PLATFORM: ${{ matrix.platform }}
+          BC_RELEASE: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: python3 scripts/candidate.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: binary-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+  draft:
+    needs: native
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: binary-*
+          merge-multiple: true
+          path: dist
+      - name: Verify all four archives and create an unpublished release
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
+          archives=()
+          for platform in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64; do
+            archive="beecount-go-$TAG-$platform.tar.gz"
+            sha256sum "$archive" | diff - "$archive.sha256"
+            tar -xOf "$archive" "${archive%.tar.gz}/BUILD.txt" | grep -Fx "$GITHUB_SHA"
+            archives+=("$archive")
+          done
+          sha256sum "${archives[@]}" > SHA256SUMS
+          gh release create "$TAG" --draft --verify-tag --title "BeeCount-Cloud-Go $TAG" --generate-notes SHA256SUMS "${archives[@]}"

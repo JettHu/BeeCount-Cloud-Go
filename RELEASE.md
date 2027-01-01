@@ -1,27 +1,44 @@
-# BeeCount-Cloud-Go 候选包
+# 下载与验证 BeeCount-Cloud-Go
 
-此项目是独立的 BeeCount 兼容服务。当前候选包仅用于私有测试，未开放公共发行。上游名称用于说明兼容目标。项目原创代码采用 [AGPL-3.0-only](LICENSE)，历史来源与依赖声明见 [发布复核](RELEASE_REVIEW.md)。
+从 [GitHub Releases](https://github.com/JettHu/BeeCount-Cloud-Go/releases/latest) 下载一个压缩包和同一版本的 `SHA256SUMS`。运行 `uname -sm` 确认系统和架构。
 
-## 从源码生成
+| 系统 | 处理器 | 文件名后缀 |
+| --- | --- | --- |
+| Linux | x86_64 | linux-amd64.tar.gz |
+| Linux | aarch64 / arm64 | linux-arm64.tar.gz |
+| macOS | Apple Silicon | darwin-arm64.tar.gz |
+| macOS | Intel | darwin-amd64.tar.gz |
 
-使用干净 Git 检出、Go 1.27.5、原生 C 工具链和 Python 3.12 或更高版本。不要设置交叉编译环境变量。Python 只负责打包和验证，运行服务不依赖 Python。
+Linux 包静态链接 musl 和 SQLite，部署无需额外安装 Go 或数据库。Linux 安装器要求 systemd 和 useradd。macOS 包用于本机运行，没有 Apple Developer ID 签名和公证，不提供 systemd 安装。未提供 Windows 原生包。
 
-```sh
-python3 scripts/candidate.py
-cd dist
-shasum -a 256 -c *.sha256
+## 校验和解压
+
+在空目录中用 Bash 执行，版本和平台按实际下载修改。校验失败时不要安装。SHA-256 可以检测下载损坏，不能代替独立的签名验证。
+
+```bash
+set -euo pipefail
+tag=v0.1.0
+platform=linux-amd64
+name="beecount-go-$tag-$platform"
+base="https://github.com/JettHu/BeeCount-Cloud-Go/releases/download/$tag"
+curl -fLO "$base/SHA256SUMS"
+curl -fLO "$base/$name.tar.gz"
+awk -v file="$name.tar.gz" '$2==file {print; n++} END {exit n!=1}' SHA256SUMS > selected.sha256
+if command -v sha256sum >/dev/null; then
+  sha256sum -c selected.sha256
+else
+  shasum -a 256 -c selected.sha256
+fi
+tar -xzf "$name.tar.gz"
+cd "$name"
+./beecount-go version
 ```
 
-构建脚本启用 CGO、只读模块和路径清理。为每个当前平台生成一个 tar.gz 和一个校验文件。包名带 Git 提交前 12 位、操作系统与架构。包内 BUILD.txt 和 `./beecount-go version` 显示完整提交。脚本会解压生成物，在临时目录用模拟服务管理器验证安装、启动、升级和回滚。校验文件只能检查内容完整性，不能代替可信来源或签名。
+核对输出的提交号与发布标签一致。Linux 用户请继续阅读[安装与升级](deploy/README.md)。本机试用时跳过 README 的编译步骤，把 `./trial` 换成 `./beecount-go`。包内含许可证、依赖声明、配置示例及运维文档，完整源码见对应发布标签。第三方来源见[发布复核](RELEASE_REVIEW.md)。
 
-## 私有 CI
+## 维护者发布流程
 
-在私有主分支手动触发 Private candidates。Linux amd64、Linux arm64、macOS arm64 分别使用原生运行器构建，保留 7 天。仅授予代码读取权限，不创建标签、GitHub Release 或部署任务。不要直接上传整个工作目录，脚本按白名单打包。包中仅包含部分文档，完整链接请在对应提交的源码仓库查看。
-
-Linux 包使用 Ubuntu 24.04 的 C 运行库，其他发行版及较旧 glibc 需要在目标环境验证或原生重新编译。macOS 包用于本地验证，未签名公证，不支持 systemd。Linux 部署前先核对目标架构、动态依赖与备份可恢复性，再阅读 [部署手册](deploy/README.md)，以解压出的 beecount-go 替代示例中的 trial。
-
-## 发布门槛
-
-1. 同一提交的兼容性、竞态检测与各架构包验证通过。复查依赖版本、THIRD-PARTY-NOTICES.txt、系统库及内嵌声明。
-2. 确认历史来源授权并准备与运行版本相对应的源码和获取方式。核对 Git 历史、作者元数据与运维信息。
-3. 发布前另行确定版本、签名和分发途径。当前流程到生成候选包为止。
+1. 在干净的 Git 检出中，用 Go 1.27.5、原生 C 工具链及 Python 3.12 或更高版本执行 `python3 scripts/candidate.py`。Linux 复现发布构建时安装 musl-tools 和 binutils，设置 `CC=musl-gcc BC_STATIC_LINUX=1`。包输出到 dist，默认以提交号命名。
+2. 手动运行 [Release binaries](https://github.com/JettHu/BeeCount-Cloud-Go/actions/workflows/release.yml) 只生成四个平台的候选包，保留七天。每个平台会解压并启动包内程序，以模拟的服务管理器验证安装、升级、回滚和数据库保留。
+3. 确认同一提交的 Compatibility 工作流通过，复核来源和第三方声明。推送指向该提交的轻量标签，格式为 `vMAJOR.MINOR.PATCH`。工作流重新构建，检查架构、提交号及校验和，再创建未发布的 GitHub Release 草稿。仅草稿任务有仓库写权限。
+4. 核对草稿中的四个包和 SHA256SUMS，补齐版本说明、限制和升级步骤后发布。已发布版本使用新标签进行修订。工作流不会连接生产服务器。

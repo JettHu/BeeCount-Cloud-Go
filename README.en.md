@@ -18,6 +18,12 @@ You can run the service without Docker, Python or a separate database. You manag
 
 Tests against a [pinned Python server](https://github.com/TNT-Likely/BeeCount-Cloud/tree/390e2b91786e14d6624f938cce2bb98b41bbcab7) observed successful calls on both sides for 147 HTTP operations. For 70 operations the tests also saw a matching client error other than 401. This does not guarantee identical fields, permissions or failure behavior. See [mobile compatibility](IOS.md), [AI](AI_PARITY.md) and [MCP](MCP_REVIEW.md).
 
+## Download a binary
+
+Get the archive for Linux or macOS (amd64 or arm64) and `SHA256SUMS` from the [latest release](https://github.com/JettHu/BeeCount-Cloud-Go/releases/latest). Follow the [verification example](RELEASE.md). Linux builds statically link musl and SQLite. The systemd installer is Linux-only. macOS builds are not Developer ID signed or notarized.
+
+To try the binary locally, skip the build command below and replace `./trial` with `./beecount-go`.
+
 ## Try it locally
 
 Use Bash on Linux or macOS with Go 1.27.5, a C compiler and OpenSSL. Run this in the source directory. It creates a private temporary directory and disables registration and outbound exchange rate requests. Keep the printed path if you want to inspect the database or remove the trial files later.
