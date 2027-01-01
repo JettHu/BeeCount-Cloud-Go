@@ -1,0 +1,24 @@
+[Unit]
+Description=Encrypted online snapshot of BeeCount Go
+After=network-online.target beecount-go.service
+ConditionPathExists=/etc/beecount-go/recipient
+ConditionPathExists=/var/lib/beecount-go/beecount.sqlite
+
+[Service]
+Type=oneshot
+User=beecount-go
+Group=beecount-go
+EnvironmentFile=/etc/beecount-go/backup.env
+LoadCredential=recipient:/etc/beecount-go/recipient
+ExecStart=/opt/beecount-go/current/beecount-go backup create --data /var/lib/beecount-go --store /var/backups/beecount-go --recipient %d/recipient --instance ${INSTANCE} --keep ${KEEP} $REMOTE_ARGS
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ReadWritePaths=/var/backups/beecount-go /var/lib/beecount-go-remote
+Nice=15
+CPUWeight=10
+IOWeight=10
+TimeoutStartSec=45min

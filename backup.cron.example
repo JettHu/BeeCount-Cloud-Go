@@ -1,0 +1,3 @@
+# User crontab example. Runs once a day in the server's local timezone.
+PATH=/usr/local/bin:/usr/bin:/bin
+15 4 * * * /opt/beecount-go/current/beecount-go backup create --data /var/lib/beecount-go --store /var/backups/beecount-go --recipient /etc/beecount-go/recipient --instance primary --remote archive --config /etc/beecount-go/rclone.conf

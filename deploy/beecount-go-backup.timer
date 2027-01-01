@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily BeeCount Go backup
+
+[Timer]
+OnCalendar=*-*-* 04:15:00
+Persistent=true
+Unit=beecount-go-backup.service
+
+[Install]
+WantedBy=timers.target

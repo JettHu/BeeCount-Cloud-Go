@@ -1,0 +1,36 @@
+[Unit]
+Description=BeeCount Go ledger API
+After=network.target
+StartLimitBurst=4
+StartLimitIntervalSec=120
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=beecount-go
+Group=beecount-go
+StateDirectory=beecount-go
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/beecount-go
+EnvironmentFile=/etc/beecount-go/server.env
+Environment=DATA_DIR=/var/lib/beecount-go
+LoadCredential=jwt:/etc/beecount-go/jwt
+ExecStart=/opt/beecount-go/current/beecount-go
+Restart=on-failure
+RestartSec=6
+TimeoutStartSec=30
+TimeoutStopSec=30
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+InaccessiblePaths=-/var/backups/beecount-go -/var/lib/beecount-go-remote
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

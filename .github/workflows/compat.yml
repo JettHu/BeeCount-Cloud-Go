@@ -1,0 +1,53 @@
+name: Compatibility
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '31 4 * * 1'
+permissions:
+  contents: read
+env:
+  OFFICIAL_REV: 390e2b91786e14d6624f938cce2bb98b41bbcab7
+jobs:
+  upstream:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Compare the official main revision without running new code
+        run: |
+          latest=$(git ls-remote --exit-code https://github.com/TNT-Likely/BeeCount-Cloud.git refs/heads/main | cut -f1)
+          if [ "$latest" != "$OFFICIAL_REV" ]; then
+            echo "::error::Review upstream $latest against $OFFICIAL_REV before refreshing the contract"
+            exit 1
+          fi
+  test:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: |
+          go build -o trial .
+          go vet ./...
+          BC_TEST_BINARY="$PWD/trial" go test -race ./...
+      - name: Install rclone for disposable local backup comparisons
+        run: sudo apt-get update -qq && sudo apt-get install -y rclone
+      - name: Test the reviewed upstream revision
+        run: |
+          export BC_OFFICIAL_ROOT="$RUNNER_TEMP/official"
+          git init "$BC_OFFICIAL_ROOT"
+          git -C "$BC_OFFICIAL_ROOT" fetch --depth=1 https://github.com/TNT-Likely/BeeCount-Cloud.git "$OFFICIAL_REV"
+          git -C "$BC_OFFICIAL_ROOT" checkout --detach FETCH_HEAD
+          python3.12 -m venv "$RUNNER_TEMP/parity"
+          source "$RUNNER_TEMP/parity/bin/activate"
+          pip install -c parity-constraints.txt -r "$BC_OFFICIAL_ROOT/requirements.txt"
+          python official_contract.py
+          python coverage_matrix.py --check

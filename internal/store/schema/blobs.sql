@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS attachment_blobs(
+  id TEXT PRIMARY KEY REFERENCES attachment_files(id) ON DELETE CASCADE,
+  data BLOB NOT NULL
+);

@@ -1,0 +1,4 @@
+[Service]
+LoadCredential=cert:/etc/beecount-go/cert.pem
+LoadCredential=key:/etc/beecount-go/key.pem
+Environment=BC_SERVICE_TLS=1

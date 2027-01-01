@@ -1,0 +1,39 @@
+name: Linux load check
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  load:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build and measure synthetic ledgers
+        run: |
+          uname -sm
+          test "$(uname -m)" = x86_64
+          go build -o trial .
+          go test -run '^$' -bench BenchmarkFullSnapshot -count=3 ./internal/server
+          python3 bench.py 300 3 G
+          python3 bench.py 3000 1 G
+      - name: Mixed HTTP and WebSocket load
+        run: |
+          python3 -m venv "$RUNNER_TEMP/load"
+          source "$RUNNER_TEMP/load/bin/activate"
+          pip install websockets==15.0.1
+          python soak.py --seconds 300
+      - name: Compare SQLite phases on disk and tmpfs with identical durability settings
+        run: |
+          source "$RUNNER_TEMP/load/bin/activate"
+          go build -tags loadtrace -o trial .
+          for dir in "$RUNNER_TEMP" /dev/shm; do
+            echo "storage=$dir"
+            TMPDIR="$dir" python soak.py --seconds 90 2>"$RUNNER_TEMP/phases.log"
+            python write_trace.py "$RUNNER_TEMP/phases.log"
+          done
